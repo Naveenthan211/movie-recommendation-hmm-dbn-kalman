@@ -29,6 +29,19 @@ python main.py evaluate
 python main.py recommend --user 5 --top 5 --model Kalman
 ```
 
+## Web interface (Streamlit)
+```
+streamlit run app.py
+```
+Opens at http://localhost:8501. Tabs:
+- **Recommend** - pick an existing user (or rate movies yourself as a new user), choose a model, Top N and optional genre filter.
+- **Predict a rating** - compare all models' predictions for one user + movie (shows the actual rating if the user rated it).
+- **Model comparison** - MAE/RMSE table and chart, HMM mood states, button to re-run the evaluation.
+- **About** - short model summary.
+
+The first launch trains the models (HMM Baum-Welch takes a short while); after that they are cached.
+Kalman and DBN score by genre, so movies in the same genre tie; the interface breaks ties by average rating.
+
 ## Results (seed 42, 15,000 test ratings)
 | Model | MAE | RMSE |
 |---|---|---|
