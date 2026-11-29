@@ -1,3 +1,17 @@
+"""
+Dynamic Bayesian Network (discrete, 2 time slices).
+
+Variables at time t:
+  prev_bucket : rating bucket at t-1 (none / low / mid / high)   [previous slice]
+  affinity    : how the user rated THIS genre so far, relative to their
+                own average (unknown / dislikes / neutral / likes)
+  bucket      : rating bucket at t (low / mid / high)            [to predict]
+
+Structure : prev_bucket -> bucket <- affinity
+CPT       : P(bucket | prev_bucket, affinity) learned by counting on the
+            training data (Laplace smoothing).
+Prediction: expected rating = sum_b P(b | evidence) * mean_rating(b)
+"""
 import numpy as np
 
 LOW, MID, HIGH = 0, 1, 2
@@ -12,18 +26,19 @@ def bucket(r):
 def features(history, genre):
     prev = NONE_PREV if not history else bucket(history[-1][1])
     same = [r for g, r in history if g == genre]
-    if not same:
-        return prev, UNKNOWN
-    diff = np.mean(same) - np.mean([r for _, r in history])
-    return prev, (LIKES if diff > 0.4 else DISLIKES if diff < -0.4 else NEUTRAL)
+    if not history or not same:
+        aff = UNKNOWN
+    else:
+        diff = np.mean(same) - np.mean([r for _, r in history])
+        aff = LIKES if diff > 0.4 else (DISLIKES if diff < -0.4 else NEUTRAL)
+    return prev, aff
 
 
 class DBNModel:
-    """P(rating bucket | previous bucket, genre affinity), learned by counting."""
     name = "DBN"
 
     def fit(self, train_seqs, alpha=1.0):
-        counts = np.full((4, 4, 3), alpha)
+        counts = np.full((4, 4, 3), alpha)          # Laplace smoothing
         sums, ns = np.zeros(3), np.zeros(3)
         for seq in train_seqs.values():
             for t in range(len(seq)):

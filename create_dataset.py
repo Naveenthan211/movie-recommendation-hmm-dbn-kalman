@@ -1,7 +1,18 @@
-"""Generates the synthetic movie-rating dataset (dataset/movies_ratings.csv)."""
+"""
+create_dataset.py
+Generates a LARGE SYNTHETIC movie-rating dataset (dataset/movies_ratings.csv).
+
+1000 users x 50 rated movies each (out of 200) = 50,000 ratings.
+- Each user has a hidden preferred genre (rated higher).
+- Each user also has a slowly drifting "mood" (AR(1) process), so preferences
+  change over time - this is what the sequential models (HMM/Kalman) can pick up.
+- 'timestamp' = position (1..50) in that user's rating sequence.
+"""
 import os
 import numpy as np
 import pandas as pd
+
+np.random.seed(42)
 
 CATALOG = {
     "Action": ["Avengers", "Iron Man", "Mad Max Fury Road", "John Wick", "Gladiator",
@@ -55,36 +66,37 @@ for genre, titles in CATALOG.items():
 genres = list(CATALOG)
 
 N_USERS = 1000
-N_RATED = 50
+N_RATED = 50          # movies rated per user
 
+rows = []
+for user_id in range(1, N_USERS + 1):
+    preferred_genre = np.random.choice(genres)
+    user_bias = np.random.normal(0, 0.3)          # generous / harsh rater
+    mood = 0.0
+    chosen = np.random.choice(len(movies), N_RATED, replace=False)   # random order
 
-def make_dataset(seed=42, n_users=N_USERS, n_rated=N_RATED):
-    np.random.seed(seed)
-    rows = []
-    for user_id in range(1, n_users + 1):
-        preferred = np.random.choice(genres)
-        bias = np.random.normal(0, 0.3)
-        mood = 0.0
-        chosen = np.random.choice(len(movies), n_rated, replace=False)
-        for timestamp, idx in enumerate(chosen, start=1):
-            movie_id, title, genre = movies[idx]
-            mood = 0.85 * mood + np.random.normal(0, 0.35)
-            if genre == preferred:
-                rating = np.random.normal(4.3, 0.5)
-            else:
-                rating = np.random.normal(3.0, 1.0)
-            rating = np.clip(rating + bias + mood, 0.5, 5.0)
-            rating = round(rating * 2) / 2
-            rows.append([user_id, movie_id, title, genre, rating, timestamp])
-    return pd.DataFrame(rows, columns=["user_id", "movie_id", "movie_title",
-                                       "genre", "rating", "timestamp"])
+    for timestamp, idx in enumerate(chosen, start=1):
+        movie_id, title, genre = movies[idx]
+        mood = 0.85 * mood + np.random.normal(0, 0.35)   # drifting mood
 
+        if genre == preferred_genre:
+            rating = np.random.normal(4.3, 0.5)
+        else:
+            rating = np.random.normal(3.0, 1.0)
+        rating += user_bias + mood
 
-if __name__ == "__main__":
-    data = make_dataset()
-    os.makedirs("dataset", exist_ok=True)
-    data.to_csv("dataset/movies_ratings.csv", index=False)
-    print("Dataset created successfully!")
-    print("Users:", data["user_id"].nunique(), "| Movies:", len(movies),
-          "| Genres:", len(genres), "| Ratings:", len(data))
-    print(data.head(10).to_string(index=False))
+        rating = np.clip(rating, 0.5, 5.0)
+        rating = round(rating * 2) / 2               # steps of 0.5
+        rows.append([user_id, movie_id, title, genre, rating, timestamp])
+
+data = pd.DataFrame(rows, columns=["user_id", "movie_id", "movie_title",
+                                   "genre", "rating", "timestamp"])
+os.makedirs("dataset", exist_ok=True)
+data.to_csv("dataset/movies_ratings.csv", index=False)
+
+print("Dataset created successfully!")
+print("Total users:", data["user_id"].nunique())
+print("Total movies:", len(movies), "| genres:", len(genres))
+print("Total ratings:", len(data))
+print("\nFirst 10 records:")
+print(data.head(10).to_string(index=False))
